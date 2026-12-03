@@ -3,8 +3,9 @@
 Numerical accuracy, convergence and algorithmic analysis of Trotter-Suzuki product formulas,
 validated against an independent exact classical reference.
 
-> **Status: v0.2.** NumPy/SciPy reference, first/second-order Trotter, and a Qiskit circuit
-> implementation are implemented and cross-validated. The wider experiment set is not built yet.
+> **Status: v0.3.** NumPy/SciPy reference, first/second-order Trotter, and a Qiskit circuit
+> implementation are cross-validated, and error is measured against time, system size, field
+> strength and the commutator error bound.
 
 ## Model
 
@@ -72,6 +73,47 @@ rounding error that accumulates step by step.
 
 Reproduce with `python experiments/convergence.py`.
 
+## Error vs time, system size and field, against the commutator bound
+
+![scaling](experiments/results/scaling.png)
+
+The errors are spectral-norm distances between propagators, which is the worst case over all
+input states. Dashed lines are the commutator-scaling bounds
+([Childs, Su, Tran, Wiebe & Zhu, PRX 11, 011020 (2021)](https://arxiv.org/abs/1912.08854)):
+
+$$
+\|U - S_1^r\| \le \frac{t^2}{2r}\|[A,B]\|, \qquad
+\|U - S_2^r\| \le \frac{t^3}{r^2}\left(\tfrac{1}{12}\|[B,[B,A]]\| + \tfrac{1}{24}\|[A,[A,B]]\|\right)
+$$
+
+`tests/test_bounds.py` checks the bounds and their constants numerically. For a single small step,
+the error divided by dt² (first order) or dt³ (second order) converges to the leading commutator
+term. The global error never exceeds the bound in any configuration tested.
+
+**Observations** (from `python experiments/scaling.py`; slopes are log-log least-squares fits):
+
+1. **(b) Error grows linearly with N.** Fitted slopes are 1.07 (first order) and 1.13 (second
+   order) for N = 4–10, and the bounds grow at the same rate (1.09 and 1.14). This fits the
+   commutators being sums of local terms, so their norms are extensive. The bounds are loose by a
+   roughly constant factor of about 3.
+2. **(c) At small h, error is proportional to h.** Slopes are 0.94 and 1.11 for h ≤ 0.5, consistent
+   with [A,B] ∝ Jh. At large h the step hΔt is no longer small and the first-order error
+   saturates.
+3. **(a) At fixed step size, the second-order error grows like t (slope 0.98), but the
+   first-order error does not grow at all (slope 0.15).** The naive picture, where local errors
+   add up, predicts linear growth for both orders, and the first-order bound grows linearly. The
+   flat line is explained by an exact identity, tested in `test_bounds.py`:
+   $S_1^r = e^{-iA\Delta t/2}\,S_2^r\,e^{+iA\Delta t/2}$. First-order Trotter is second-order
+   Trotter seen in a slightly rotated basis. Its extra O(Δt) error comes only from the two end
+   factors and does not accumulate. This mechanism is analysed in
+   [Layden, PRL 128, 210501 (2022)](https://arxiv.org/abs/2107.08032).
+4. **(d) As a result, the first-order bound gets steadily looser with t:** the ratio of measured
+   error to the bound falls from 0.93 to 0.02. The second-order ratio levels off at about 0.21.
+   Worst-case bounds can greatly overestimate the number of Trotter steps needed. That matters
+   for resource estimates.
+
+Reproduce with `python experiments/scaling.py` (about 10 s).
+
 ## Installation and tests
 
 ```bash
@@ -108,5 +150,5 @@ without it the circuit tests are skipped and everything else runs.
 
 ## Roadmap
 
-Error vs t, N, J and h; merging adjacent half-steps in second order; resource estimates;
-higher-order Suzuki formulas; gate-count and depth analysis.
+Merging adjacent half-steps in second order; gate counts needed to reach a target accuracy
+(resource estimates); higher-order Suzuki formulas; state-dependent error vs worst-case error.

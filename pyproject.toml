@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quantum-trotter"
-version = "0.1.0"
+version = "0.3.0"
 description = "Trotter-Suzuki simulation of the transverse-field Ising model with an exact NumPy reference"
 readme = "README.md"
 license = { text = "MIT" }

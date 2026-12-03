@@ -36,4 +36,6 @@ jobs:
       - name: Run tests
         run: pytest
       - name: Smoke-test the convergence experiment
-        run: python experiments/convergence.py --n 4 --r-max-exp 6
+        run: |
+          python experiments/convergence.py --n 4 --r-max-exp 6
+          python experiments/scaling.py --n 4 --n-max 6
