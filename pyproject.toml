@@ -16,7 +16,8 @@ dependencies = [
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.7"]
-dev = ["pytest>=7.4", "ruff>=0.5", "matplotlib>=3.7"]
+quantum = ["qiskit>=2.0"]
+dev = ["pytest>=7.4", "ruff>=0.5", "matplotlib>=3.7", "qiskit>=2.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -24,6 +25,10 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+filterwarnings = [
+    # Raised inside SciPy when Qiskit computes exact exponentials of sparse operators.
+    "ignore::scipy.sparse.SparseEfficiencyWarning",
+]
 
 [tool.ruff]
 line-length = 100

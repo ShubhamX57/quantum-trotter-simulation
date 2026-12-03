@@ -3,8 +3,8 @@
 Numerical accuracy, convergence and algorithmic analysis of Trotter-Suzuki product formulas,
 validated against an independent exact classical reference.
 
-> **Status: MVP (v0.1).** NumPy/SciPy reference and first/second-order Trotter are implemented
-> and tested. The Qiskit circuit implementation and the wider experiment set are not built yet.
+> **Status: v0.2.** NumPy/SciPy reference, first/second-order Trotter, and a Qiskit circuit
+> implementation are implemented and cross-validated. The wider experiment set is not built yet.
 
 ## Model
 
@@ -19,7 +19,9 @@ different qubits), but $[H_A, H_B] \neq 0$ when $J, h \neq 0$. So each half can 
 exactly and cheaply, while $e^{-iHt} \neq e^{-iH_At}e^{-iH_Bt}$.
 
 Qubit convention: qubit 0 is the leftmost Kronecker factor (most significant bit). Qiskit uses the
-opposite ordering; this will be tested explicitly when the circuit layer is added.
+opposite (little-endian) ordering, so states are bit-reversed at the boundary
+(`circuits.to_qiskit_order`). Because the open chain is mirror symmetric, a missing conversion would
+go unnoticed for this model, so the ordering is tested separately with non-symmetric operators.
 
 ## Methods
 
@@ -31,6 +33,32 @@ opposite ordering; this will be tested explicitly when the circuit layer is adde
 
 The Trotter factors are applied without any matrix exponential: $e^{-iH_A\Delta t}$ is an elementwise
 phase, and $e^{-iH_B\Delta t} = \prod_i(\cos h\Delta t\,I + i\sin h\Delta t\,X_i)$.
+
+## Quantum circuits (Qiskit)
+
+`circuits.py` is the only module that imports Qiskit; the reference and NumPy Trotter code run
+without it. Each factor maps to native rotations (Qiskit: $R_X(\theta)=e^{-i\theta X/2}$,
+$R_{ZZ}(\theta)=e^{-i\theta Z\otimes Z/2}$):
+
+$$
+e^{-iH_A\Delta t} = \prod_i R_{ZZ}^{(i,i+1)}(-2J\Delta t), \qquad
+e^{-iH_B\Delta t} = \prod_i R_X^{(i)}(-2h\Delta t)
+$$
+
+ZZ gates are placed in brickwork order (even bonds, then odd bonds). They all commute, so this is
+exact, and it makes the circuit depth independent of N (for N ≥ 3):
+
+| Order | RX per step | RZZ per step | Depth per step |
+|---|---|---|---|
+| 1 | N | N − 1 | 3 |
+| 2 | N | 2(N − 1) | 5 |
+
+Validation (in `tests/test_circuits.py`):
+- The Qiskit statevector matches the NumPy Trotter result to 1e-12 for N = 2 to 6, both orders,
+  and several values of r.
+- Full circuit unitaries match the NumPy Trotter propagator.
+- The circuits match Qiskit's own `LieTrotter` and `SuzukiTrotter(order=2)` synthesis.
+- `SparsePauliOp` reproduces the NumPy Hamiltonian.
 
 ## First result
 
@@ -50,11 +78,12 @@ Reproduce with `python experiments/convergence.py`.
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-pytest
+python -m pytest              # use the venv's pytest, not a global one
 ruff check . && ruff format --check .
 ```
 
-Requires Python ≥ 3.10.
+Requires Python ≥ 3.10. Qiskit (≥ 2.0) is installed by the `dev` and `quantum` extras;
+without it the circuit tests are skipped and everything else runs.
 
 ## What the tests check
 
@@ -79,5 +108,5 @@ Requires Python ≥ 3.10.
 
 ## Roadmap
 
-Qiskit circuits validated against the NumPy implementation; error vs t, N, J and h;
+Error vs t, N, J and h; merging adjacent half-steps in second order; resource estimates;
 higher-order Suzuki formulas; gate-count and depth analysis.
