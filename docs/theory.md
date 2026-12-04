@@ -207,12 +207,55 @@ error. Real hardware adds:
 On hardware there is a trade-off: more Trotter steps reduce algorithmic error but increase
 hardware error. That is why formulas that reach a given accuracy with fewer gates matter.
 
+## 12. Fourth order (Suzuki's recursion)
+
+Suzuki (1990) builds higher orders from a symmetric second-order formula:
+
+$$S_4(\Delta t)=S_2(p\Delta t)^2\,S_2\big((1-4p)\Delta t\big)\,S_2(p\Delta t)^2,\qquad p=\frac{1}{4-4^{1/3}}\approx0.4145.$$
+
+The coefficients satisfy $\sum_k c_k=1$, which gives consistency, and $\sum_k c_k^3=0$, which cancels
+the $\Delta t^3$ error terms because each $S_2$ contributes $c_k^3\Delta t^3E_3$. Since $S_4$ is
+still symmetric, the $\Delta t^4$ term vanishes too. The local error is $O(\Delta t^5)$ and the
+global error is $O(t^5/r^4)$, so the measured slope is −3.99. The middle coefficient $1-4p\approx-0.66$
+is **negative**: that sub-step runs backwards in time, and the total time evolved per step is still
+$\Delta t$. Each step costs five $S_2$ factors. With merged half-steps that is $(5r+1)(N-1)$ RZZ gates
+and depth $15r+2$. Qiskit's `SuzukiTrotter(order=4)` uses the same recursion, and the circuits
+agree gate for gate (`test_fourth_order_circuit_matches_numpy_and_builtin`).
+
+**When does it pay off?** Higher order means more gates per step but far fewer steps.
+`experiments/orders.py` measures the minimum RZZ count to reach a given operator-norm error at $N=6$,
+$t=4$. Second order is cheapest at ε = 1e-1, and fourth order is cheapest from ε = 1e-2 down,
+needing about 16× fewer gates than second order at 1e-6. The crossover moves to looser
+accuracies for longer simulations.
+
+## 13. Observables vs worst-case error
+
+Experiments usually measure expectation values, not full states. For an observable $O$:
+
+$$|\langle\psi|O|\psi\rangle-\langle\phi|O|\phi\rangle|\le2\|O\|\,\|\psi-\phi\|\le2\|O\|\,\|U-S^r\|,$$
+
+so the worst-case operator error is an upper bound. `trajectory()` simulates a quench from
+$|0\ldots0\rangle$ and tracks $m_z=\tfrac1N\sum_i\langle Z_i\rangle$ (with $\|m_z\|=1$). Over
+$t\le10$ at $\Delta t=0.25$, the largest $m_z$ error is about 6–9× smaller than the largest operator
+error, and at most times it is smaller still.
+
+**An exact coincidence from §7.** Here the first- and second-order $m_z$ trajectories are *identical*
+to machine precision, even though the states differ. Take $S_1^k=VS_2^kV^\dagger$ with
+$V=e^{-iA\Delta t/2}$. Then $|0\ldots0\rangle$ is an eigenvector of $A$ (diagonal), so
+$V^\dagger|0\ldots0\rangle$ is the same state up to a phase. Also $m_z$ is diagonal and commutes
+with $V$. So $V$ cancels from $\langle S_1^{k\dagger}m_zS_1^k\rangle$. For this observable and
+initial state, first-order Trotter gives second-order accuracy for free
+(`test_first_and_second_order_give_identical_mz_from_basis_state`). It would not hold for, say,
+$\langle X_i\rangle$, or for a superposition initial state.
+
 ## References
 
 - H. F. Trotter, *On the product of semi-groups of operators*, Proc. Amer. Math. Soc. 10, 545 (1959).
 - G. Strang, *On the construction and comparison of difference schemes*, SIAM J. Numer. Anal. 5, 506 (1968).
 - M. Suzuki, *Generalized Trotter's formula and systematic approximants of exponential operators and
   inner derivations with applications to many-body problems*, Commun. Math. Phys. 51, 183 (1976).
+- M. Suzuki, *Fractal decomposition of exponential operators with applications to many-body
+  theories and Monte Carlo simulations*, Phys. Lett. A 146, 319 (1990).
 - S. Lloyd, *Universal quantum simulators*, Science 273, 1073 (1996).
 - A. M. Childs, Y. Su, M. C. Tran, N. Wiebe, S. Zhu, *Theory of Trotter error with commutator
   scaling*, Phys. Rev. X 11, 011020 (2021), [arXiv:1912.08854](https://arxiv.org/abs/1912.08854).

@@ -5,10 +5,11 @@
 Numerical accuracy, convergence and algorithmic analysis of Trotter-Suzuki product formulas,
 validated against an independent exact classical reference.
 
-> **Status: v0.4.** NumPy/SciPy reference, first/second-order Trotter, and a Qiskit circuit
-> implementation are cross-validated. Error is measured against time, system size, field
-> strength and the commutator error bound, and two-qubit gate costs are estimated for a target
-> accuracy. Full derivations are in [`docs/theory.md`](docs/theory.md).
+> **Status: v0.5.** NumPy/SciPy reference, first-, second- and fourth-order Trotter–Suzuki
+> formulas, and a Qiskit circuit implementation are cross-validated. Error is measured against
+> time, system size, field strength and the commutator error bound. Two-qubit gate costs are
+> estimated for a target accuracy, and observable error is compared with worst-case error.
+> Full derivations are in [`docs/theory.md`](docs/theory.md).
 
 ## Model
 
@@ -34,6 +35,7 @@ go unnoticed for this model, so the ordering is tested separately with non-symme
 | Exact reference | $U(t) = V\,\mathrm{diag}(e^{-i\lambda_k t})\,V^\dagger$ via `numpy.linalg.eigh` | $O(8^N)$ once, $O(4^N)$ memory |
 | First-order Trotter | $[e^{-iH_A\Delta t}e^{-iH_B\Delta t}]^r$ | $O(r\,N\,2^N)$ on a statevector |
 | Second-order (Strang) | $[e^{-iH_A\Delta t/2}e^{-iH_B\Delta t}e^{-iH_A\Delta t/2}]^r$ | $O(r\,N\,2^N)$ on a statevector |
+| Fourth-order (Suzuki) | $[S_2(p\Delta t)^2S_2((1-4p)\Delta t)S_2(p\Delta t)^2]^r$, $p=1/(4-4^{1/3})$ | $O(5r\,N\,2^N)$ on a statevector |
 
 The Trotter factors are applied without any matrix exponential: $e^{-iH_A\Delta t}$ is an elementwise
 phase, and $e^{-iH_B\Delta t} = \prod_i(\cos h\Delta t\,I + i\sin h\Delta t\,X_i)$.
@@ -57,6 +59,7 @@ exact, and it makes the circuit depth independent of N (for N ≥ 3):
 | 1 | N | N − 1 | 3 |
 | 2 | N | 2(N − 1) | 5 |
 | 2, merged half-steps | N | (N − 1)(1 + 1/r) | 3 (+2 in total) |
+| 4, merged half-steps | 5N | (N − 1)(5 + 1/r) | 15 (+2 in total) |
 
 Merging uses $e^{-iA\Delta t/2}e^{-iA\Delta t/2}=e^{-iA\Delta t}$ between consecutive
 second-order steps. The unitary is identical (`merge_half_steps=True`).
@@ -148,6 +151,36 @@ on the measured error. One Schur decomposition of the step unitary makes each tr
 
 Reproduce with `python experiments/resources.py` (about 1 minute).
 
+## Fourth order, and observables vs worst case
+
+![orders](experiments/results/orders.png)
+
+`experiments/orders.py` uses N = 6 and J = h = 1.
+
+- **(a)** The measured convergence slopes are −1.000, −2.000 and −3.987 for orders 1, 2 and 4.
+  The fourth-order formula reaches about 1e-12 at r = 1024.
+- **(b) When higher order pays off** (t = 4, measured minimum RZZ gates, merged half-steps):
+
+  | ε | order 1 | order 2 | order 4 |
+  |---|---|---|---|
+  | 1e-1 | 480 | **160** | 180 |
+  | 1e-2 | 4 765 | 490 | **305** |
+  | 1e-4 | 476 315 | 4 855 | **955** |
+  | 1e-6 | – | 48 460 | **2 955** |
+
+  A fourth-order step costs five second-order steps, so order 2 wins at loose accuracy. Order 4
+  wins from ε = 1e-2 down, with about 16× fewer gates than order 2 at 1e-6.
+- **(c, d) Observables.** For a quench from |0…0⟩, the error in the magnetisation
+  m_z = (1/N)Σ⟨Z_i⟩ stays about 6–9× below the worst-case operator error over t ≤ 10, and usually
+  far lower. Resource estimates based on the worst case are pessimistic for this kind of
+  measurement.
+- **Exact coincidence.** The first- and second-order m_z trajectories agree to 1e-15, even though
+  the states differ. Using S₁ʳ = V S₂ʳ V† with V = e^{−iAΔt/2}, the initial state is an
+  eigenvector of A and m_z commutes with V, so V cancels. For this measurement, first order gives
+  second-order accuracy for free. Derivation: `docs/theory.md` §13.
+
+Reproduce with `python experiments/orders.py` (about 5 s).
+
 ## Installation and tests
 
 ```bash
@@ -180,6 +213,11 @@ without it the circuit tests are skipped and everything else runs.
   result is minimal, and formula gate counts match the built circuits. The merged and unmerged
   second-order circuits have the same unitary.
 
+- Fourth order and observables: the Suzuki coefficients satisfy Σc = 1 and Σc³ = 0. The measured
+  slope is −4. Circuits match NumPy and Qiskit's `SuzukiTrotter(order=4)` gate for gate. The
+  observable error never exceeds 2 × the state error. First- and second-order m_z trajectories
+  coincide exactly.
+
 ## Limitations
 
 - These are small dense simulations (N ≤ 12 is enforced for dense matrices). Classical cost grows as
@@ -194,6 +232,6 @@ without it the circuit tests are skipped and everything else runs.
 
 ## Roadmap
 
-Higher-order Suzuki formulas (4th order) and where they start to pay off; error for specific
-initial states and local observables rather than the worst case; periodic boundary conditions;
-noisy simulation to find the best number of Trotter steps on hardware.
+Noisy simulation to find the best number of Trotter steps on hardware; the Fermi–Hubbard
+model via Jordan–Wigner (a materials-relevant benchmark); periodic boundary conditions;
+commutator bounds for the fourth-order formula.
