@@ -19,4 +19,4 @@ __all__ = [
     "trotter_propagator",
 ]
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
