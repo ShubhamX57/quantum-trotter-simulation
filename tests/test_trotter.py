@@ -99,4 +99,34 @@ def test_invalid_order_and_shape():
     with pytest.raises(ValueError):
         trotter_evolve(random_state(2), 2, 1.0, 1.0, 1.0, 4, order=3)
     with pytest.raises(ValueError):
+        trotter_evolve(random_state(2), 2, 1.0, 1.0, 1.0, 4, order=6)
+    with pytest.raises(ValueError):
         trotter_evolve(random_state(3), 2, 1.0, 1.0, 1.0, 4)
+
+
+def test_suzuki4_coefficients():
+    from quantum_trotter.trotter import suzuki4_coefficients
+
+    c = suzuki4_coefficients()
+    assert sum(c) == pytest.approx(1.0, abs=1e-15)
+    assert c[2] < 0  # the middle sub-step runs backwards in time
+    # Third-order condition: sum of c_k^3 vanishes, cancelling the dt^3 error.
+    assert sum(x**3 for x in c) == pytest.approx(0.0, abs=1e-14)
+
+
+def test_fourth_order_convergence_and_unitarity():
+    n, J, h, t = 4, 1.0, 0.7, 1.0
+    U_exact = exact_propagator(tfim_hamiltonian(n, J, h), t)
+    rs = np.array([2, 4, 8, 16])
+    errs = [operator_error(trotter_propagator(n, J, h, t, int(r), 4), U_exact) for r in rs]
+    slope = np.polyfit(np.log(rs), np.log(errs), 1)[0]
+    assert abs(slope + 4.0) < 0.15, slope
+    U4 = trotter_propagator(n, J, h, t, 3, 4)
+    np.testing.assert_allclose(U4.conj().T @ U4, np.eye(2**n), atol=1e-12)
+
+
+def test_fourth_order_exact_when_terms_commute():
+    n, t = 3, 2.0
+    for J, h in [(0.0, 1.0), (1.0, 0.0)]:
+        U_exact = exact_propagator(tfim_hamiltonian(n, J, h), t)
+        assert operator_error(trotter_propagator(n, J, h, t, 1, 4), U_exact) < 1e-12

@@ -57,4 +57,4 @@ def trotter_error_bound(
         return t**2 / (2 * r) * norms["AB"]
     if order == 2:
         return abs(t) ** 3 / r**2 * (norms["BBA"] / 12 + norms["AAB"] / 24)
-    raise ValueError(f"order must be 1 or 2, got {order!r}")
+    raise ValueError(f"bounds are implemented for orders 1 and 2 only, got {order!r}")

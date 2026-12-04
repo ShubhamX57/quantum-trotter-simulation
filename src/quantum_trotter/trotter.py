@@ -12,6 +12,12 @@ Neither factor needs a matrix exponential:
   e^{-i H_B dt} = prod_i (cos(h dt) I + i sin(h dt) X_i), using X^2 = I.
 Each factor costs O(N 2^N) on a statevector instead of O(4^N) for a dense
 matrix-vector product.
+
+Fourth order (Suzuki's recursion):
+    S4(dt) = S2(p dt) S2(p dt) S2((1 - 4p) dt) S2(p dt) S2(p dt),  p = 1 / (4 - 4^{1/3})
+The coefficients sum to 1 and are chosen so the dt^3 error terms of the five S2
+factors cancel. Note 1 - 4p < 0: the middle factor runs BACKWARDS in time.
+Each fourth-order step costs five second-order steps.
 """
 
 from __future__ import annotations
@@ -52,6 +58,18 @@ def apply_x_field(states: ComplexArray, n_qubits: int, h: float, dt: float) -> C
     return psi.reshape(shape)
 
 
+def suzuki4_coefficients() -> tuple[float, float, float, float, float]:
+    """Time fractions of the five S2 factors in one fourth-order Suzuki step."""
+    p = 1.0 / (4.0 - 4.0 ** (1.0 / 3.0))
+    return (p, p, 1.0 - 4.0 * p, p, p)
+
+
+def _strang(psi: ComplexArray, n_qubits: int, J: float, h: float, dt: float) -> ComplexArray:
+    psi = apply_zz_phase(psi, n_qubits, J, dt / 2)
+    psi = apply_x_field(psi, n_qubits, h, dt)
+    return apply_zz_phase(psi, n_qubits, J, dt / 2)
+
+
 def trotter_evolve(
     psi0: ComplexArray,
     n_qubits: int,
@@ -59,14 +77,14 @@ def trotter_evolve(
     h: float,
     t: float,
     r: int,
-    order: Literal[1, 2] = 1,
+    order: Literal[1, 2, 4] = 1,
 ) -> ComplexArray:
     """Evolve ``psi0`` (or the columns of a (2^N, m) array) with r Trotter steps."""
     validate_parameters(n_qubits, J, h)
     if isinstance(r, bool) or not isinstance(r, (int, np.integer)) or r < 1:
         raise ValueError(f"r must be a positive integer, got {r!r}")
-    if order not in (1, 2):
-        raise ValueError(f"order must be 1 or 2, got {order!r}")
+    if order not in (1, 2, 4):
+        raise ValueError(f"order must be 1, 2 or 4, got {order!r}")
     if not np.isfinite(t):
         raise ValueError(f"t must be finite, got {t!r}")
 
@@ -76,15 +94,16 @@ def trotter_evolve(
         if order == 1:
             psi = apply_x_field(psi, n_qubits, h, dt)
             psi = apply_zz_phase(psi, n_qubits, J, dt)
+        elif order == 2:
+            psi = _strang(psi, n_qubits, J, h, dt)
         else:
-            psi = apply_zz_phase(psi, n_qubits, J, dt / 2)
-            psi = apply_x_field(psi, n_qubits, h, dt)
-            psi = apply_zz_phase(psi, n_qubits, J, dt / 2)
+            for c in suzuki4_coefficients():
+                psi = _strang(psi, n_qubits, J, h, c * dt)
     return psi
 
 
 def trotter_propagator(
-    n_qubits: int, J: float, h: float, t: float, r: int, order: Literal[1, 2] = 1
+    n_qubits: int, J: float, h: float, t: float, r: int, order: Literal[1, 2, 4] = 1
 ) -> ComplexArray:
     """Dense Trotter unitary, obtained by evolving every basis vector (small N only)."""
     return trotter_evolve(np.eye(2**n_qubits, dtype=np.complex128), n_qubits, J, h, t, r, order)
