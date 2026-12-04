@@ -7,6 +7,7 @@ from quantum_trotter.experiments import (
     sweep_size,
     sweep_steps,
     sweep_time,
+    trajectory,
 )
 
 
@@ -51,3 +52,28 @@ def test_loglog_slope_validation():
     with pytest.raises(ValueError):
         loglog_slope([1, 2], [0.0, 1.0])
     assert np.isfinite(loglog_slope([1, 10], [3, 3]))
+
+
+def test_trajectory_basic_properties():
+    d = trajectory(4, 1.0, 1.0, 0.2, 20, 2)
+    assert d["m_exact"][0] == pytest.approx(1.0) and d["m_trotter"][0] == pytest.approx(1.0)
+    assert np.all(np.abs(d["m_exact"]) <= 1 + 1e-12)
+    # |<O>_psi - <O>_phi| <= 2 ||O|| ||psi - phi|| and ||psi - phi|| <= ||U - S^k||, ||m_z|| = 1.
+    assert np.all(d["obs_error"] <= 2 * d["state_error"] + 1e-12)
+    assert np.all(d["state_error"] <= d["op_error"] + 1e-12)
+
+
+def test_first_and_second_order_give_identical_mz_from_basis_state():
+    # S1^k = V S2^k V^dagger with V = exp(-iA dt/2). |0...0> is an eigenvector of A and
+    # m_z commutes with A, so V drops out of <m_z>: the two trajectories coincide exactly,
+    # even though the states (and worst-case errors) differ.
+    d1 = trajectory(5, 1.0, 0.8, 0.25, 30, 1)
+    d2 = trajectory(5, 1.0, 0.8, 0.25, 30, 2)
+    np.testing.assert_allclose(d1["m_trotter"], d2["m_trotter"], atol=1e-12)
+    assert np.max(np.abs(d1["state_error"] - d2["state_error"])) > 1e-3
+
+
+def test_fourth_order_trajectory_is_more_accurate():
+    d2 = trajectory(4, 1.0, 1.0, 0.2, 25, 2)
+    d4 = trajectory(4, 1.0, 1.0, 0.2, 25, 4)
+    assert d4["obs_error"].max() < d2["obs_error"].max() / 10

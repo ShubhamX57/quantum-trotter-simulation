@@ -12,6 +12,7 @@ gap between them would itself be a diagnostic.
 from __future__ import annotations
 
 import numpy as np
+from numpy.typing import NDArray
 
 from .hamiltonian import ComplexArray
 
@@ -52,3 +53,11 @@ def operator_error(U: ComplexArray, V: ComplexArray) -> float:
     if U.shape != V.shape:
         raise ValueError(f"shape mismatch {U.shape} vs {V.shape}")
     return float(np.linalg.norm(U - V, ord=2))
+
+
+def expectation_diagonal(psi: ComplexArray, diag: NDArray[np.float64]) -> float:
+    """<psi|O|psi> for an operator O that is diagonal in the computational basis."""
+    psi = np.asarray(psi, dtype=np.complex128)
+    if psi.shape != diag.shape:
+        raise ValueError(f"shape mismatch {psi.shape} vs {diag.shape}")
+    return float(np.sum(diag * np.abs(psi) ** 2))

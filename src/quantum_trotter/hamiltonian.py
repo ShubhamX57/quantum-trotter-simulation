@@ -96,3 +96,8 @@ def tfim_hamiltonian(n_qubits: int, J: float, h: float) -> ComplexArray:
     """Dense TFIM Hamiltonian H = H_A + H_B, shape (2**N, 2**N)."""
     H_A, H_B = ising_terms(n_qubits, J, h)
     return H_A + H_B
+
+
+def magnetization_z(n_qubits: int) -> FloatArray:
+    """Diagonal of m_z = (1/N) sum_i Z_i, the average z-magnetisation (norm 1)."""
+    return z_eigenvalues(n_qubits).astype(np.float64).mean(axis=1)
