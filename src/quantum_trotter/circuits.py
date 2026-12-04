@@ -77,8 +77,16 @@ def trotter_circuit(
     t: float,
     r: int,
     order: Literal[1, 2] = 1,
+    merge_half_steps: bool = False,
 ) -> QuantumCircuit:
-    """Circuit implementing r Trotter steps of size dt = t / r (no initial-state prep)."""
+    """Circuit implementing r Trotter steps of size dt = t / r (no initial-state prep).
+
+    ``merge_half_steps`` (second order only): the trailing e^{-iA dt/2} of one step
+    and the leading e^{-iA dt/2} of the next are exponentials of the SAME operator,
+    so they combine exactly into e^{-iA dt}. This removes r - 1 ZZ layers:
+        A/2 B A/2 . A/2 B A/2 ...  ->  A/2 B A B A ... B A/2.
+    The unitary is unchanged; only the gate count and depth fall.
+    """
     validate_parameters(n_qubits, J, h)
     if isinstance(r, bool) or not isinstance(r, (int, np.integer)) or r < 1:
         raise ValueError(f"r must be a positive integer, got {r!r}")
@@ -89,6 +97,12 @@ def trotter_circuit(
 
     dt = t / r
     qc = QuantumCircuit(n_qubits, name=f"trotter{order}_r{r}")
+    if order == 2 and merge_half_steps:
+        _zz_layer(qc, J, dt / 2)
+        for step in range(r):
+            _x_layer(qc, h, dt)
+            _zz_layer(qc, J, dt if step < r - 1 else dt / 2)
+        return qc
     for _ in range(r):
         if order == 1:
             _x_layer(qc, h, dt)  # B acts first ...

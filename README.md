@@ -1,11 +1,14 @@
 # Trotterised Quantum Simulation of the Transverse-Field Ising Model
 
+[![tests](https://github.com/ShubhamX57/quantum-trotter-simulation/actions/workflows/tests.yml/badge.svg)](https://github.com/ShubhamX57/quantum-trotter-simulation/actions/workflows/tests.yml)
+
 Numerical accuracy, convergence and algorithmic analysis of Trotter-Suzuki product formulas,
 validated against an independent exact classical reference.
 
-> **Status: v0.3.** NumPy/SciPy reference, first/second-order Trotter, and a Qiskit circuit
-> implementation are cross-validated, and error is measured against time, system size, field
-> strength and the commutator error bound.
+> **Status: v0.4.** NumPy/SciPy reference, first/second-order Trotter, and a Qiskit circuit
+> implementation are cross-validated. Error is measured against time, system size, field
+> strength and the commutator error bound, and two-qubit gate costs are estimated for a target
+> accuracy. Full derivations are in [`docs/theory.md`](docs/theory.md).
 
 ## Model
 
@@ -53,6 +56,10 @@ exact, and it makes the circuit depth independent of N (for N ≥ 3):
 |---|---|---|---|
 | 1 | N | N − 1 | 3 |
 | 2 | N | 2(N − 1) | 5 |
+| 2, merged half-steps | N | (N − 1)(1 + 1/r) | 3 (+2 in total) |
+
+Merging uses $e^{-iA\Delta t/2}e^{-iA\Delta t/2}=e^{-iA\Delta t}$ between consecutive
+second-order steps. The unitary is identical (`merge_half_steps=True`).
 
 Validation (in `tests/test_circuits.py`):
 - The Qiskit statevector matches the NumPy Trotter result to 1e-12 for N = 2 to 6, both orders,
@@ -114,6 +121,33 @@ term. The global error never exceeds the bound in any configuration tested.
 
 Reproduce with `python experiments/scaling.py` (about 10 s).
 
+## Gate cost for a target accuracy
+
+![resources](experiments/results/resources.png)
+
+How many two-qubit (RZZ) gates does it take to get the operator-norm error below ε at t = 1?
+`resources.py` compares two step counts. The first comes from inverting the commutator bound,
+which is what you can guarantee in advance. The second is the true minimum r, found by bisection
+on the measured error. One Schur decomposition of the step unitary makes each trial r cheap.
+
+| N = 8 | ε = 1e-2 | ε = 1e-3 | ε = 1e-4 |
+|---|---|---|---|
+| first order: RZZ (measured) | 2 016 | 20 111 | 201 054 |
+| second order, merged: RZZ (measured) | 119 | 364 | 1 127 |
+| first-order bound overestimate of r | 3.3× | 3.3× | 3.3× |
+| second-order bound overestimate of r | 1.9× | 1.9× | 1.9× |
+
+- The measured step counts scale as $r\propto\varepsilon^{-1.00}$ (first order) and
+  $\varepsilon^{-0.48}$ (second order), matching the theory's $\varepsilon^{-1}$ and
+  $\varepsilon^{-1/2}$.
+- At ε = 1e-4, second order needs about **180× fewer** two-qubit gates than first order. At
+  fixed t the gap widens as the target accuracy tightens.
+- The bounds are safe (never exceeded) but cost about 2–3× more gates than needed, even at short
+  times, where they are at their tightest. At long times the first-order bound becomes far looser
+  (scaling panel d).
+
+Reproduce with `python experiments/resources.py` (about 1 minute).
+
 ## Installation and tests
 
 ```bash
@@ -141,14 +175,25 @@ without it the circuit tests are skipped and everything else runs.
   checked against a brute-force minimisation.
 - Invalid inputs are rejected.
 
+- Bounds and resources: the bounds are never exceeded, and single-step errors converge to the
+  leading commutator terms. The fast Schur-based error matches direct evolution, the bisection
+  result is minimal, and formula gate counts match the built circuits. The merged and unmerged
+  second-order circuits have the same unitary.
+
 ## Limitations
 
 - These are small dense simulations (N ≤ 12 is enforced for dense matrices). Classical cost grows as
   2^N, which is exactly why quantum hardware is interesting for this problem.
 - Statevector simulation is noiseless and has no shot noise, so these results describe algorithmic
   (Trotter) error only, not hardware error.
+- All errors are worst-case operator norms. Errors for a particular initial state or a local
+  observable are usually smaller, so the gate counts here are conservative for those tasks.
+- The open-chain TFIM can be solved exactly with free fermions (Jordan–Wigner), so it is a clean
+  benchmark rather than a classically hard problem. Nothing here reproduces any company's
+  proprietary methods.
 
 ## Roadmap
 
-Merging adjacent half-steps in second order; gate counts needed to reach a target accuracy
-(resource estimates); higher-order Suzuki formulas; state-dependent error vs worst-case error.
+Higher-order Suzuki formulas (4th order) and where they start to pay off; error for specific
+initial states and local observables rather than the worst case; periodic boundary conditions;
+noisy simulation to find the best number of Trotter steps on hardware.

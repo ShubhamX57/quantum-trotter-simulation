@@ -39,3 +39,4 @@ jobs:
         run: |
           python experiments/convergence.py --n 4 --r-max-exp 6
           python experiments/scaling.py --n 4 --n-max 6
+          python experiments/resources.py --n-max 5
