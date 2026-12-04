@@ -29,6 +29,15 @@ def test_empirical_steps_is_minimal_and_below_bound(order, eps):
     assert r <= bound_steps(n, J, h, t, eps, order)
 
 
+@pytest.mark.parametrize("eps", [1e-3, 1e-6])
+def test_empirical_steps_minimal_for_fourth_order(eps):
+    n, J, h, t = 4, 1.0, 1.0, 1.0
+    r = empirical_steps(n, J, h, t, eps, 4)
+    assert direct_error(n, J, h, t, r, 4) <= eps
+    if r > 1:
+        assert direct_error(n, J, h, t, r - 1, 4) > eps
+
+
 def test_bound_steps_guarantee_accuracy():
     n, J, h, t, eps = 3, 0.9, 1.1, 1.5, 1e-3
     for order in (1, 2):
@@ -48,6 +57,8 @@ def test_gate_count_formulas():
     assert gate_count(5, 10, 1) == {"rx": 50, "rzz": 40}
     assert gate_count(5, 10, 2) == {"rx": 50, "rzz": 80}
     assert gate_count(5, 10, 2, merged=True) == {"rx": 50, "rzz": 44}
+    assert gate_count(5, 10, 4) == {"rx": 250, "rzz": 400}
+    assert gate_count(5, 10, 4, merged=True) == {"rx": 250, "rzz": 204}
 
 
 def test_gate_count_matches_circuits():
@@ -55,7 +66,7 @@ def test_gate_count_matches_circuits():
     from quantum_trotter.circuits import gate_counts, trotter_circuit
 
     for n, r in [(3, 1), (5, 4), (6, 9)]:
-        for order, merged in [(1, False), (2, False), (2, True)]:
+        for order, merged in [(1, False), (2, False), (2, True), (4, False), (4, True)]:
             qc = trotter_circuit(n, 1.0, 1.0, 1.0, r, order, merge_half_steps=merged)
             counts = gate_counts(qc)
             expected = gate_count(n, r, order, merged)
@@ -84,4 +95,6 @@ def test_invalid_inputs():
     with pytest.raises(ValueError):
         empirical_steps(3, 1.0, 1.0, 1.0, -1.0, 2)
     with pytest.raises(ValueError):
-        gate_count(3, 2, 4)
+        gate_count(3, 2, 3)
+    with pytest.raises(ValueError):
+        bound_steps(3, 1.0, 1.0, 1.0, 1e-3, 4)

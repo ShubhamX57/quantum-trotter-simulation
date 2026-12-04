@@ -24,6 +24,10 @@ Gate counts per circuit (brickwork layout from ``circuits.py``):
     first order:              r N RX,  r (N-1) RZZ
     second order:             r N RX,  2 r (N-1) RZZ
     second order, merged:     r N RX,  (r+1)(N-1) RZZ
+    fourth order:             5 r N RX, 10 r (N-1) RZZ
+    fourth order, merged:     5 r N RX, (5r+1)(N-1) RZZ
+
+``bound_steps`` covers orders 1 and 2 only; for order 4 use ``empirical_steps``.
 """
 
 from __future__ import annotations
@@ -98,12 +102,14 @@ def gate_count(n_qubits: int, r: int, order: int, merged: bool = False) -> dict[
     """RX and RZZ counts for r steps (matches ``circuits.trotter_circuit``)."""
     n_bonds = n_qubits - 1
     if order == 1:
-        rzz = r * n_bonds
-    elif order == 2:
+        return {"rx": r * n_qubits, "rzz": r * n_bonds}
+    if order == 2:
         rzz = (r + 1) * n_bonds if merged else 2 * r * n_bonds
-    else:
-        raise ValueError(f"order must be 1 or 2, got {order!r}")
-    return {"rx": r * n_qubits, "rzz": rzz}
+        return {"rx": r * n_qubits, "rzz": rzz}
+    if order == 4:  # five Strang sub-steps per step
+        rzz = (5 * r + 1) * n_bonds if merged else 10 * r * n_bonds
+        return {"rx": 5 * r * n_qubits, "rzz": rzz}
+    raise ValueError(f"order must be 1, 2 or 4, got {order!r}")
 
 
 def step_power_error(n_qubits: int, J: float, h: float, t: float, r: int, order: int) -> float:
