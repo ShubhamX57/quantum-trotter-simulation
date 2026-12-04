@@ -1,4 +1,4 @@
-"""Qiskit circuits for first- and second-order Trotterised TFIM evolution.
+"""Qiskit circuits for first-, second- and fourth-order Trotterised TFIM evolution.
 
 Gate mapping (Qiskit definitions: RX(theta) = exp(-i theta X / 2),
 RZZ(theta) = exp(-i theta Z x Z / 2)):
@@ -34,6 +34,7 @@ from qiskit import QuantumCircuit
 from qiskit.quantum_info import SparsePauliOp, Statevector
 
 from .hamiltonian import ComplexArray, validate_parameters
+from .trotter import suzuki4_coefficients
 
 
 def _reverse_qubit_order(psi: ComplexArray, n_qubits: int) -> ComplexArray:
@@ -76,7 +77,7 @@ def trotter_circuit(
     h: float,
     t: float,
     r: int,
-    order: Literal[1, 2] = 1,
+    order: Literal[1, 2, 4] = 1,
     merge_half_steps: bool = False,
 ) -> QuantumCircuit:
     """Circuit implementing r Trotter steps of size dt = t / r (no initial-state prep).
@@ -86,17 +87,35 @@ def trotter_circuit(
     so they combine exactly into e^{-iA dt}. This removes r - 1 ZZ layers:
         A/2 B A/2 . A/2 B A/2 ...  ->  A/2 B A B A ... B A/2.
     The unitary is unchanged; only the gate count and depth fall.
+
+    Order 4 applies five second-order sub-steps per step (``suzuki4_coefficients``);
+    with ``merge_half_steps`` all adjacent ZZ half-layers are merged, as for order 2.
     """
     validate_parameters(n_qubits, J, h)
     if isinstance(r, bool) or not isinstance(r, (int, np.integer)) or r < 1:
         raise ValueError(f"r must be a positive integer, got {r!r}")
-    if order not in (1, 2):
-        raise ValueError(f"order must be 1 or 2, got {order!r}")
+    if order not in (1, 2, 4):
+        raise ValueError(f"order must be 1, 2 or 4, got {order!r}")
     if not np.isfinite(t):
         raise ValueError(f"t must be finite, got {t!r}")
 
     dt = t / r
     qc = QuantumCircuit(n_qubits, name=f"trotter{order}_r{r}")
+    if order == 4:
+        # Sequence of Strang sub-steps; each contributes ZZ(c/2) X(c) ZZ(c/2).
+        subs = [c * dt for _ in range(r) for c in suzuki4_coefficients()]
+        if not merge_half_steps:
+            for d in subs:
+                _zz_layer(qc, J, d / 2)
+                _x_layer(qc, h, d)
+                _zz_layer(qc, J, d / 2)
+            return qc
+        _zz_layer(qc, J, subs[0] / 2)
+        for k, d in enumerate(subs):
+            _x_layer(qc, h, d)
+            nxt = subs[k + 1] / 2 if k + 1 < len(subs) else 0.0
+            _zz_layer(qc, J, d / 2 + nxt)
+        return qc
     if order == 2 and merge_half_steps:
         _zz_layer(qc, J, dt / 2)
         for step in range(r):
@@ -121,7 +140,7 @@ def qiskit_evolve(
     h: float,
     t: float,
     r: int,
-    order: Literal[1, 2] = 1,
+    order: Literal[1, 2, 4] = 1,
 ) -> ComplexArray:
     """Evolve a big-endian NumPy state with the Qiskit circuit; return big-endian."""
     qc = trotter_circuit(n_qubits, J, h, t, r, order)

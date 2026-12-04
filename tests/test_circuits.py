@@ -12,6 +12,7 @@ from quantum_trotter import (  # noqa: E402
     fidelity,
     tfim_hamiltonian,
     trotter_evolve,
+    trotter_propagator,
 )
 from quantum_trotter.circuits import (  # noqa: E402
     from_qiskit_order,
@@ -116,6 +117,27 @@ def test_agrees_with_qiskit_builtin_product_formulas(order, synth, x_first):
     assert not np.allclose(U_ours, Operator(PauliEvolutionGate(op, time=t)).data, atol=1e-6)
 
 
+@pytest.mark.parametrize("merged", [False, True])
+def test_fourth_order_circuit_matches_numpy_and_builtin(merged):
+    n, J, h, t, r = 4, 0.9, 1.2, 1.0, 3
+    qc = trotter_circuit(n, J, h, t, r, 4, merge_half_steps=merged)
+    np.testing.assert_allclose(
+        Operator(qc).reverse_qargs().data, trotter_propagator(n, J, h, t, r, 4), atol=1e-12
+    )
+    builtin = SuzukiTrotter(order=4, reps=r).synthesize(
+        PauliEvolutionGate(tfim_pauli_op(n, J, h), time=t)
+    )
+    np.testing.assert_allclose(Operator(qc).data, Operator(builtin).data, atol=1e-12)
+
+
+def test_fourth_order_merged_depth():
+    for n, r in [(4, 2), (6, 3)]:
+        plain = gate_counts(trotter_circuit(n, 1.0, 1.0, 1.0, r, 4))
+        merged = gate_counts(trotter_circuit(n, 1.0, 1.0, 1.0, r, 4, merge_half_steps=True))
+        assert plain["depth"] == 25 * r
+        assert merged["depth"] == 15 * r + 2
+
+
 def test_converges_to_exact():
     n, J, h, t = 4, 1.0, 1.0, 1.0
     psi0 = random_state(n, seed=5)
@@ -146,6 +168,6 @@ def test_invalid_inputs():
     with pytest.raises(ValueError):
         trotter_circuit(3, 1.0, 1.0, 1.0, 0)
     with pytest.raises(ValueError):
-        trotter_circuit(3, 1.0, 1.0, 1.0, 2, order=4)
+        trotter_circuit(3, 1.0, 1.0, 1.0, 2, order=3)
     with pytest.raises(ValueError):
         to_qiskit_order(np.ones(3), 2)
